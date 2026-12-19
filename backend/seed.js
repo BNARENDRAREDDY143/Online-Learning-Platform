@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
-const bcrypt = require('bcryptjs');
+const path = require('path');
 
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 const User = require('./models/User');
 const Course = require('./models/Course');
@@ -51,10 +51,9 @@ const seedData = async () => {
     ]);
     console.log(`📁 Inserted ${categories.length} categories.`);
 
-    // 2. Users (Student, Instructor, Admin)
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash('password123', salt);
-    const adminPassword = await bcrypt.hash('admin123', salt);
+    // 2. Users (Student, Instructor, Admin) — User model pre('save') hashes passwords once
+    const defaultPassword = 'password123';
+    const adminPassword = 'admin123';
 
     const admin = await User.create({
       email: 'admin@demo.com',
@@ -71,7 +70,7 @@ const seedData = async () => {
     const instructor1 = await User.create({
       email: 'instructor@demo.com',
       username: 'sarah_jenkins',
-      password: hashedPassword,
+      password: defaultPassword,
       firstName: 'Sarah',
       lastName: 'Jenkins',
       role: 'instructor',
@@ -89,7 +88,7 @@ const seedData = async () => {
     const instructor2 = await User.create({
       email: 'david@demo.com',
       username: 'david_miller',
-      password: hashedPassword,
+      password: defaultPassword,
       firstName: 'David',
       lastName: 'Miller',
       role: 'instructor',
@@ -102,7 +101,7 @@ const seedData = async () => {
     const student1 = await User.create({
       email: 'student@demo.com',
       username: 'alex_rivera',
-      password: hashedPassword,
+      password: defaultPassword,
       firstName: 'Alex',
       lastName: 'Rivera',
       role: 'student',
@@ -115,7 +114,7 @@ const seedData = async () => {
     const student2 = await User.create({
       email: 'emma@demo.com',
       username: 'emma_watson',
-      password: hashedPassword,
+      password: defaultPassword,
       firstName: 'Emma',
       lastName: 'Watson',
       role: 'student',

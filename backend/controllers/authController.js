@@ -72,13 +72,15 @@ exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    const identifier = typeof email === 'string' ? email.trim().toLowerCase() : '';
+
+    if (!identifier || typeof password !== 'string' || !password) {
       return res.status(400).json({ success: false, message: 'Please provide email/username and password' });
     }
 
     // Find by email or username
     const user = await User.findOne({
-      $or: [{ email: email.toLowerCase() }, { username: email.toLowerCase() }]
+      $or: [{ email: identifier }, { username: identifier }]
     }).select('+password');
 
     if (!user) {
