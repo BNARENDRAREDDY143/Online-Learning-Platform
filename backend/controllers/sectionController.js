@@ -1,6 +1,8 @@
 const Section = require('../models/Section');
 const Course = require('../models/Course');
 const Lesson = require('../models/Lesson');
+const Quiz = require('../models/Quiz');
+const Assignment = require('../models/Assignment');
 
 // @desc    Add section to course
 // @route   POST /api/courses/:courseId/sections
@@ -89,6 +91,8 @@ exports.deleteSection = async (req, res, next) => {
 
     // Delete lessons inside section
     await Lesson.deleteMany({ sectionId: section._id });
+    await Quiz.deleteMany({ sectionId: section._id });
+    await Assignment.deleteMany({ sectionId: section._id });
     
     // Remove section from course array
     course.sections = course.sections.filter(sId => sId.toString() !== id);

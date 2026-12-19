@@ -14,17 +14,24 @@ exports.register = async (req, res, next) => {
   try {
     const { email, username, password, firstName, lastName, role, title, expertise, bio } = req.body;
 
+    if (![email, username, password, firstName, lastName].every(value => typeof value === 'string' && value.trim())) {
+      return res.status(400).json({ success: false, message: 'Email, username, password, first name and last name are required.' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedUsername = username.trim().toLowerCase();
+
     // Check if user exists
-    const userExists = await User.findOne({ $or: [{ email: email.toLowerCase() }, { username: username.toLowerCase() }] });
+    const userExists = await User.findOne({ $or: [{ email: normalizedEmail }, { username: normalizedUsername }] });
     if (userExists) {
       return res.status(400).json({ success: false, message: 'User with this email or username already exists' });
     }
 
-    const assignedRole = role === 'admin' ? 'student' : (role || 'student'); // Prevent unauthorized direct admin registration
+    const assignedRole = role === 'instructor' ? 'instructor' : 'student'; // Admin registration is never public.
 
     const user = await User.create({
-      email,
-      username,
+      email: normalizedEmail,
+      username: normalizedUsername,
       password,
       firstName,
       lastName,
@@ -174,6 +181,9 @@ exports.changePassword = async (req, res, next) => {
     }
 
     const user = await User.findById(req.user.id).select('+password');
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
     const isMatch = await user.matchPassword(currentPassword);
 
     if (!isMatch) {

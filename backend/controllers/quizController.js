@@ -21,6 +21,11 @@ exports.createQuiz = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
+    if (sectionId) {
+      const section = await Section.findOne({ _id: sectionId, courseId });
+      if (!section) return res.status(400).json({ success: false, message: 'Section does not belong to this course' });
+    }
+
     const quiz = await Quiz.create({
       courseId,
       sectionId: sectionId || null,
@@ -55,14 +60,19 @@ exports.getQuiz = async (req, res, next) => {
     }
 
     // Check previous submissions
-    const latestSubmission = await QuizSubmission.findOne({
-      quizId: quiz._id,
-      studentId: req.user.id
-    }).sort({ createdAt: -1 });
+    const latestSubmission = req.user.role === 'student'
+      ? await QuizSubmission.findOne({ quizId: quiz._id, studentId: req.user.id }).sort({ createdAt: -1 })
+      : null;
+
+    // Correct answers are only returned after the student has submitted.
+    const quizForClient = quiz.toObject();
+    if (req.user.role === 'student') {
+      quizForClient.questions = quizForClient.questions.map(({ correctAnswer, ...question }) => question);
+    }
 
     res.status(200).json({
       success: true,
-      quiz,
+      quiz: quizForClient,
       latestSubmission
     });
   } catch (error) {
@@ -83,6 +93,11 @@ exports.submitQuiz = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Quiz not found' });
     }
 
+    const enrollment = await Enrollment.findOne({ studentId: req.user.id, courseId: quiz.courseId });
+    if (req.user.role === 'student' && !enrollment) {
+      return res.status(403).json({ success: false, message: 'Enroll in this course before submitting its quiz.' });
+    }
+
     let totalScore = 0;
     let maxScore = 0;
 
@@ -90,7 +105,9 @@ exports.submitQuiz = async (req, res, next) => {
       const qPoints = q.points || 10;
       maxScore += qPoints;
 
-      const userAnsObj = (answers || []).find(a => a.questionId === q._id.toString() || a.questionIndex === q.order);
+      const userAnsObj = (Array.isArray(answers) ? answers : []).find(a =>
+        a.questionId === q._id.toString() || (a.questionIndex !== undefined && a.questionIndex === quiz.questions.indexOf(q))
+      );
       const userSelected = userAnsObj ? userAnsObj.selectedAnswer : null;
 
       let isCorrect = false;
@@ -132,11 +149,6 @@ exports.submitQuiz = async (req, res, next) => {
     });
 
     // Update student enrollment
-    const enrollment = await Enrollment.findOne({
-      studentId: req.user.id,
-      courseId: quiz.courseId
-    });
-
     if (enrollment) {
       const existingQuizIdx = enrollment.completedQuizzes.findIndex(q => q.quizId.toString() === quizId);
       if (existingQuizIdx > -1) {
@@ -161,7 +173,15 @@ exports.submitQuiz = async (req, res, next) => {
 // @access  Private (Instructor/Admin)
 exports.updateQuiz = async (req, res, next) => {
   try {
-    const quiz = await Quiz.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const quizToUpdate = await Quiz.findById(req.params.id);
+    if (!quizToUpdate) return res.status(404).json({ success: false, message: 'Quiz not found' });
+
+    const course = await Course.findById(quizToUpdate.courseId);
+    if (!course || (course.instructorId.toString() !== req.user.id && req.user.role !== 'admin')) {
+      return res.status(403).json({ success: false, message: 'Not authorized to update this quiz' });
+    }
+
+    const quiz = await Quiz.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
     res.status(200).json({ success: true, quiz });
   } catch (error) {
     next(error);

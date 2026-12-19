@@ -10,6 +10,7 @@ const {
   getInstructorAnalytics
 } = require('../controllers/courseController');
 const { enrollCourse, getMyLearning, getCourseLearningData } = require('../controllers/enrollmentController');
+const sectionRoutes = require('./sectionRoutes');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
 
@@ -20,6 +21,7 @@ router.get('/', getCourses);
 router.get('/my-learning', protect, getMyLearning);
 router.get('/:courseId/learn', protect, getCourseLearningData);
 router.post('/:courseId/enroll', protect, enrollCourse);
+router.use('/:courseId/sections', sectionRoutes);
 
 // Instructor routes
 router.get('/instructor/my-courses', protect, authorize('instructor', 'admin'), getInstructorCourses);

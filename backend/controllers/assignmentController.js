@@ -2,6 +2,7 @@ const Assignment = require('../models/Assignment');
 const AssignmentSubmission = require('../models/AssignmentSubmission');
 const Course = require('../models/Course');
 const Section = require('../models/Section');
+const Enrollment = require('../models/Enrollment');
 
 // @desc    Create assignment
 // @route   POST /api/courses/:courseId/assignments
@@ -18,6 +19,11 @@ exports.createAssignment = async (req, res, next) => {
 
     if (course.instructorId.toString() !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    if (sectionId) {
+      const section = await Section.findOne({ _id: sectionId, courseId });
+      if (!section) return res.status(400).json({ success: false, message: 'Section does not belong to this course' });
     }
 
     const assignment = await Assignment.create({
@@ -54,6 +60,11 @@ exports.getAssignment = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Assignment not found' });
     }
 
+    if (req.user.role === 'student') {
+      const enrollment = await Enrollment.findOne({ studentId: req.user.id, courseId: assignment.courseId });
+      if (!enrollment) return res.status(403).json({ success: false, message: 'Enroll in this course to view the assignment.' });
+    }
+
     let submission = null;
     if (req.user.role === 'student') {
       submission = await AssignmentSubmission.findOne({
@@ -84,6 +95,9 @@ exports.submitAssignment = async (req, res, next) => {
     if (!assignment) {
       return res.status(404).json({ success: false, message: 'Assignment not found' });
     }
+
+    const enrollment = await Enrollment.findOne({ studentId: req.user.id, courseId: assignment.courseId });
+    if (!enrollment) return res.status(403).json({ success: false, message: 'Enroll in this course before submitting the assignment.' });
 
     let submission = await AssignmentSubmission.findOne({
       assignmentId,
@@ -174,7 +188,17 @@ exports.gradeSubmission = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Submission not found' });
     }
 
-    submission.grade = Number(grade);
+    const course = submission.courseId;
+    if (req.user.role !== 'admin' && course.instructorId.toString() !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Not authorized to grade submissions for this course' });
+    }
+
+    const parsedGrade = Number(grade);
+    if (!Number.isFinite(parsedGrade) || parsedGrade < 0 || parsedGrade > submission.assignmentId.maxPoints) {
+      return res.status(400).json({ success: false, message: `Grade must be between 0 and ${submission.assignmentId.maxPoints}` });
+    }
+
+    submission.grade = parsedGrade;
     submission.feedback = feedback || '';
     submission.status = 'graded';
     submission.gradedBy = req.user.id;

@@ -3,26 +3,34 @@ const Section = require('../models/Section');
 const Lesson = require('../models/Lesson');
 const Enrollment = require('../models/Enrollment');
 const Category = require('../models/Category');
+const Quiz = require('../models/Quiz');
+const Assignment = require('../models/Assignment');
 
 // @desc    Get all published courses with search, filters, pagination
 // @route   GET /api/courses
 // @access  Public
 exports.getCourses = async (req, res, next) => {
   try {
-    const { search, category, level, price, sort, page = 1, limit = 12 } = req.query;
+    const { search, category, level, price, sort } = req.query;
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 12));
+
+    // Treat user input as literal text so search strings cannot break the
+    // MongoDB regex or unexpectedly broaden the query.
+    const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     const query = { status: 'published' };
 
     if (search) {
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { tags: { $in: [new RegExp(search, 'i')] } }
+        { title: { $regex: escapeRegex(search), $options: 'i' } },
+        { description: { $regex: escapeRegex(search), $options: 'i' } },
+        { tags: { $in: [new RegExp(escapeRegex(search), 'i')] } }
       ];
     }
 
     if (category && category !== 'All') {
-      query.category = { $regex: category, $options: 'i' };
+      query.category = { $regex: escapeRegex(category), $options: 'i' };
     }
 
     if (level && level !== 'all') {
@@ -225,7 +233,16 @@ exports.deleteCourse = async (req, res, next) => {
     // Clean up sections & lessons
     await Lesson.deleteMany({ courseId: course._id });
     await Section.deleteMany({ courseId: course._id });
+    await Quiz.deleteMany({ courseId: course._id });
+    await Assignment.deleteMany({ courseId: course._id });
     await Enrollment.deleteMany({ courseId: course._id });
+    if (course.category) {
+      const escapedCategory = course.category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      await Category.findOneAndUpdate(
+        { name: { $regex: new RegExp(`^${escapedCategory}$`, 'i') }, courseCount: { $gt: 0 } },
+        { $inc: { courseCount: -1 } }
+      );
+    }
     await course.deleteOne();
 
     res.status(200).json({

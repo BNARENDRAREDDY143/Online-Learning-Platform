@@ -21,6 +21,7 @@ const quizSubmissionSchema = new mongoose.Schema({
     questionText: String,
     selectedAnswer: mongoose.Schema.Types.Mixed,
     correctAnswer: mongoose.Schema.Types.Mixed,
+    explanation: String,
     isCorrect: Boolean,
     pointsEarned: Number
   }],
